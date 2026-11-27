@@ -1,0 +1,24 @@
+{
+  "question": "虚拟环境有什么作用？",
+  "segments": [
+    {
+      "id": "segment-1",
+      "start_seconds": 0,
+      "end_seconds": 12,
+      "text": "Python 中可以用函数组织一段可以重复执行的代码。"
+    },
+    {
+      "id": "segment-2",
+      "start_seconds": 12,
+      "end_seconds": 28,
+      "text": "虚拟环境为不同项目隔离依赖。例如项目 A 和项目 B 可以使用不同版本的同一个库。"
+    },
+    {
+      "id": "segment-3",
+      "start_seconds": 28,
+      "end_seconds": 45,
+      "text": "API 接口接收用户输入，并把程序处理后的结果返回给调用者。"
+    }
+  ],
+  "top_k": 3
+}
