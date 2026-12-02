@@ -51,6 +51,13 @@
     .task-picker button { border-color: transparent; background: transparent; min-height: 30px; }
     .task-picker button[aria-pressed="true"] { border-color: #cee3dc; background: var(--accent-soft); color: var(--accent-dark); }
     .view-nav { margin-bottom: 12px; }
+    .local-models { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 14px; padding-block: 8px; border-block: 1px solid var(--line); }
+    .local-models h2 { font-size: 14px; }
+    .local-models button { margin-left: auto; }
+    .model-states { display: flex; flex: 1 1 240px; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 13px; }
+    .model-states [data-state="ready"] { color: var(--accent-dark); }
+    .model-states [data-state="failed"] { color: var(--red); }
+    .model-message { flex-basis: 100%; color: var(--muted); margin: 0; font-size: 12px; }
     .search-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 6px; }
     .search-summary { color: var(--muted); font-size: 13px; }
     .search-hit { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: baseline; gap: 6px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -81,6 +88,10 @@
     .video-source { display: block; margin-top: 8px; font-size: 13px; color: var(--accent-dark); overflow-wrap: anywhere; }
     .video-preview { margin-bottom: 12px; border-bottom: 1px solid var(--line); }
     .video-preview .evidence { margin-bottom: 8px; }
+    .recording-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .recording-controls input { min-width: 0; max-width: 100%; width: 100%; }
+    .recording-player { margin: 0 0 16px; }
+    .recording-player video { display: block; width: min(100%, 640px); margin-top: 8px; background: #151d1c; }
     .question-field textarea { margin-top: 7px; background: #fbfcfc; }
     .segment-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 16px 0 4px; }
     .segment-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
@@ -178,26 +189,43 @@
   </header>
   <main>
     <h1>视频字幕工作台</h1>
+    <section class="local-models" aria-labelledby="local-models-title">
+      <h2 id="local-models-title">本机模型</h2>
+      <div class="model-states" role="status">
+        <span id="whisper-state">Whisper · 检查中</span>
+        <span id="bge-state">BGE · 检查中</span>
+      </div>
+      <button type="button" id="prepare-models" disabled>一键准备模型</button>
+      <p class="model-message" id="model-message" role="status" hidden></p>
+    </section>
     <nav class="task-picker view-nav" aria-label="工作台视图">
       <button type="button" id="search-task" aria-pressed="true">字幕搜索</button>
       <button type="button" id="subtitle-task" aria-pressed="false">学习问答</button>
     </nav>
+    <details class="recording-player" id="recording-player" hidden>
+      <summary>原录屏</summary>
+      <video id="recording-media" controls preload="metadata" playsinline aria-label="原录屏播放器"></video>
+    </details>
     <div id="search-view" class="workbench">
       <section class="panel" aria-labelledby="search-title">
         <div class="panel-heading"><h2 id="search-title">视频与关键词</h2></div>
         <div class="video-import" id="video-import">
           <h3><label for="video-url">视频链接</label></h3>
           <div class="import-controls">
-            <input type="text" inputmode="url" id="video-url" maxlength="2048" placeholder="TED 或 B 站视频链接" spellcheck="false">
+            <input type="text" inputmode="url" id="video-url" maxlength="2048" placeholder="B 站、TED 视频页或音视频直链" spellcheck="false">
             <select id="video-language" aria-label="字幕语言">
               <option value="auto">自动选字幕</option>
               <option value="zh-cn">简体中文</option>
               <option value="en">英语</option>
             </select>
-            <button type="button" id="import-video">读取字幕</button>
+            <button type="button" id="import-video">获取字幕</button>
           </div>
           <div class="import-actions"><button type="button" class="quiet-button" id="video-example">填入示例链接</button></div>
           <p id="import-status" class="import-status" role="status" hidden></p>
+          <div class="import-actions">
+            <button id="link-retry" type="button" class="quiet-button" hidden>重试处理</button>
+            <button id="link-check" type="button" class="quiet-button" hidden>查询状态</button>
+          </div>
           <div class="bili-login">
             <div class="bili-login-actions">
               <button type="button" id="bili-login-start">扫码登录 B 站</button>
@@ -208,6 +236,16 @@
           </div>
           <a id="video-source" class="video-source" target="_blank" rel="noopener noreferrer" hidden></a>
         </div>
+        <form id="recording-form" class="video-import">
+          <h3><label for="recording-file">本地录屏</label></h3>
+          <div class="recording-controls">
+            <input id="recording-file" type="file" accept=".mp4,.webm" required>
+            <button id="recording-submit" type="submit">上传并转写</button>
+            <button id="recording-retry" type="button" hidden>重试转写</button>
+            <button id="recording-check" type="button" hidden>查询状态</button>
+          </div>
+          <p id="recording-status" class="import-status" role="status" hidden></p>
+        </form>
         <form id="search-form" autocomplete="off">
           <label for="keyword">搜索词</label>
           <div class="search-controls">
@@ -311,6 +349,50 @@
   </main>
   <template id="remove-icon"><svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg></template>
   <script>
+    const prepareModels = document.querySelector("#prepare-models");
+    const modelMessage = document.querySelector("#model-message");
+    const modelStates = {
+      whisper: document.querySelector("#whisper-state"),
+      bge: document.querySelector("#bge-state")
+    };
+    let modelPoll;
+
+    async function refreshModels(prepare = false) {
+      clearTimeout(modelPoll);
+      if (prepare) prepareModels.disabled = true;
+      try {
+        const response = prepare
+          ? await fetch("/local-models/prepare", {method: "POST", headers: {"X-Local-Model-Action": "prepare"}})
+          : await fetch("/local-models", {cache: "no-store"});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail);
+        const names = {whisper: "Whisper", bge: "BGE"};
+        const labels = {pending: "等待检查", checking: "检查中", downloading: "下载中", verifying: "验证中", missing: "未就绪", failed: "准备失败", ready: "已就绪"};
+        const messages = [];
+        for (const [key, element] of Object.entries(modelStates)) {
+          const {state, detail} = data.models[key];
+          const label = `${names[key]} · ${labels[state]}`;
+          if (element.textContent !== label) element.textContent = label;
+          element.dataset.state = state;
+          if (state === "missing" || state === "failed") messages.push(detail);
+        }
+        if (data.models.bge.state === "ready" && data.retrieval === "lexical") {
+          messages.push("当前使用词法检索。要启用 BGE，请在 .env 中设 SUBTITLE_RETRIEVAL=hybrid 后重启服务。");
+        }
+        const message = messages.join(" ");
+        if (modelMessage.textContent !== message) modelMessage.textContent = message;
+        modelMessage.hidden = !message;
+        prepareModels.disabled = data.busy || Object.values(data.models).every(model => model.state === "ready");
+        if (data.busy) modelPoll = setTimeout(refreshModels, 700);
+      } catch {
+        modelMessage.hidden = false;
+        modelMessage.textContent = "暂时无法读取本机模型状态，请重试。";
+        prepareModels.disabled = false;
+      }
+    }
+
+    prepareModels.addEventListener("click", () => refreshModels(true));
+    refreshModels();
     const form = document.querySelector("#request-form");
     const sample = JSON.parse(form.dataset.sample);
     const providers = JSON.parse(form.dataset.providers);
@@ -360,6 +442,21 @@
     const pageSize = 20;
     let importedVideo = null;
     let selectedCue = null;
+    const recordingForm = document.querySelector("#recording-form");
+    const recordingFile = document.querySelector("#recording-file");
+    const recordingSubmit = document.querySelector("#recording-submit");
+    const recordingRetry = document.querySelector("#recording-retry");
+    const recordingCheck = document.querySelector("#recording-check");
+    const recordingStatus = document.querySelector("#recording-status");
+    const linkJob = {status: importStatus, retry: document.querySelector("#link-retry"), check: document.querySelector("#link-check")};
+    const uploadJob = {status: recordingStatus, retry: recordingRetry, check: recordingCheck};
+    const recordingPlayer = document.querySelector("#recording-player");
+    const recordingMedia = document.querySelector("#recording-media");
+    const recordingSession = "training-recording-job";
+    let recordingId = sessionStorage.getItem(recordingSession);
+    let jobControls = sessionStorage.getItem(recordingSession + "-type") === "link" ? linkJob : uploadJob;
+    let pollTimer;
+    let recordingGeneration = 0;
     let search = null;
     let hasManualSubtitles = false;
     let busy = false;
@@ -463,6 +560,7 @@
         }
         text.append(cue.text.slice(lastIndex));
         entry.append(text);
+        addRecordingJump(entry, cue.start_seconds);
         const open = addText(entry, "button", "", "带到学习问答");
         open.type = "button";
         open.addEventListener("click", () => {
@@ -584,6 +682,17 @@
       };
     }
 
+    function addRecordingJump(parent, seconds) {
+      if (importedVideo?.platform !== "recording") return;
+      const jump = addText(parent, "button", "quiet-button", `跳到 ${formatTimestamp(seconds)}`);
+      jump.type = "button";
+      jump.addEventListener("click", () => {
+        recordingPlayer.open = true;
+        recordingPlayer.scrollIntoView({block: "start"});
+        recordingMedia.currentTime = seconds;
+      });
+    }
+
     function appendEvidence(parent, item, quote) {
       const entry = document.createElement("article");
       entry.className = "evidence";
@@ -593,7 +702,123 @@
       addText(meta, "span", "evidence-id", item.id);
       entry.append(meta);
       addText(entry, "p", "", quote);
+      addRecordingJump(entry, item.start_seconds);
       parent.append(entry);
+    }
+
+    function activateVideo(body) {
+      importedVideo = body;
+      selectedCue = null;
+      search = null;
+      keyword.value = "";
+      segmentList.replaceChildren();
+      segmentList.hidden = addSegment.hidden = sampleLabel.hidden = true;
+      if (question.value === sample.question) question.value = "";
+      segmentCount.textContent = `${body.segments.length} 条`;
+      videoSource.href = body.source_url;
+      videoSource.textContent = body.title;
+      videoSource.hidden = false;
+      const local = body.platform === "recording";
+      recordingPlayer.hidden = !local;
+      if (local) {
+        if (recordingMedia.getAttribute("src") !== body.source_url) recordingMedia.src = body.source_url;
+      } else if (recordingMedia.hasAttribute("src")) {
+        recordingPlayer.open = false;
+        recordingMedia.removeAttribute("src");
+        recordingMedia.load();
+      }
+      previewEntries.replaceChildren();
+      body.segments.slice(0, 3).forEach(item => appendEvidence(previewEntries, item, item.text));
+      videoPreview.open = false;
+      videoPreview.hidden = false;
+      clearResult();
+      renderSearch();
+      renderContext();
+    }
+
+    function resetJob(controls) {
+      clearTimeout(pollTimer);
+      recordingId = null;
+      sessionStorage.removeItem(recordingSession);
+      sessionStorage.removeItem(recordingSession + "-type");
+      for (const {status, retry, check} of [linkJob, uploadJob]) {
+        status.hidden = retry.hidden = check.hidden = true;
+        status.classList.remove("error");
+      }
+      jobControls = controls;
+      return ++recordingGeneration;
+    }
+
+    function showRecording(job, generation) {
+      if (generation !== recordingGeneration) return;
+      recordingId = job.id;
+      sessionStorage.setItem(recordingSession, job.id);
+      sessionStorage.setItem(recordingSession + "-type", job.input_type);
+      const linked = job.input_type === "link";
+      jobControls = linked ? linkJob : uploadJob;
+      const {status, retry, check} = jobControls;
+      status.hidden = false;
+      status.classList.toggle("error", job.status === "failed");
+      retry.hidden = job.status !== "failed";
+      check.hidden = true;
+      const labels = {
+        queued: "等待处理",
+        processing: linked ? "正在获取音视频并处理字幕…" : "正在转写录屏…",
+        succeeded: !linked || job.result?.transcript_source === "asr" ? "转写完成" : "已导入原有字幕",
+        failed: linked ? "链接处理失败" : "转写失败"
+      };
+      const detail = job.error || (job.result ? `${job.result.cues.length} 条字幕` : "");
+      const previous = job.status === "failed" && importedVideo ? "已保留上一次的字幕" : "";
+      status.textContent = [labels[job.status], detail, job.reused ? "已复用结果" : "", previous].filter(Boolean).join(" · ");
+      if (job.status === "succeeded") {
+        activateVideo(job.result);
+      } else if (job.status !== "failed") {
+        pollTimer = setTimeout(() => requestRecording(`/recordings/${job.id}`, {}, generation), 700);
+      }
+    }
+
+    async function requestRecording(url, options, generation) {
+      try {
+        const response = await fetch(url, options);
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || "无法读取转写任务。");
+        showRecording(body, generation);
+      } catch (error) {
+        if (generation !== recordingGeneration) return;
+        const {status, check} = jobControls;
+        status.hidden = false;
+        status.classList.add("error");
+        status.textContent = error.message;
+        check.hidden = !recordingId;
+      }
+    }
+
+    recordingForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const data = new FormData();
+      data.append("file", recordingFile.files[0]);
+      const generation = resetJob(uploadJob);
+      recordingStatus.hidden = false;
+      recordingStatus.textContent = "正在上传录屏…";
+      recordingSubmit.disabled = true;
+      try {
+        await requestRecording("/recordings", {method: "POST", body: data}, generation);
+      } finally {
+        recordingSubmit.disabled = false;
+      }
+    });
+    for (const {retry, check} of [linkJob, uploadJob]) {
+      retry.addEventListener("click", () => {
+        retry.hidden = true;
+        requestRecording(`/recordings/${recordingId}/retry`, {method: "POST"}, ++recordingGeneration);
+      });
+      check.addEventListener("click", () => {
+        check.hidden = true;
+        requestRecording(`/recordings/${recordingId}`, {}, ++recordingGeneration);
+      });
+    }
+    if (recordingId && /^[a-f0-9]{32}$/.test(recordingId)) {
+      requestRecording(`/recordings/${recordingId}`, {}, recordingGeneration);
     }
 
     async function loadVideo() {
@@ -606,7 +831,9 @@
         videoUrl.focus();
         return;
       }
+      const generation = resetJob(linkJob);
       const release = setBusy(searchView);
+      importStatus.hidden = false;
       importStatus.textContent = "正在读取视频字幕…";
       try {
         const response = await fetch("/videos/import", {
@@ -616,24 +843,13 @@
         });
         const body = await response.json();
         if (!response.ok) throw new Error(body.detail || "无法读取视频字幕。");
-        importedVideo = body;
-        selectedCue = null;
-        search = null;
-        keyword.value = "";
-        segmentList.replaceChildren();
-        segmentList.hidden = addSegment.hidden = sampleLabel.hidden = true;
-        if (question.value === sample.question) question.value = "";
-        segmentCount.textContent = `${body.segments.length} 条`;
-        videoSource.href = body.source_url;
-        videoSource.textContent = body.title;
-        videoSource.hidden = false;
-        previewEntries.replaceChildren();
-        body.segments.slice(0, 3).forEach(item => appendEvidence(previewEntries, item, item.text));
-        videoPreview.open = false;
-        videoPreview.hidden = false;
+        if (body.input_type === "link") {
+          showRecording(body, generation);
+          return;
+        }
+        activateVideo(body);
         const labels = { "zh-cn": "简体中文", "ai-zh-cn": "简体中文（自动字幕）", en: "英语", "ai-en": "英语（自动字幕）", "en-us": "英语", "ai-en-us": "英语（自动字幕）" };
-        importStatus.textContent = `${body.platform === "ted" ? "TED" : "B 站"} · ${labels[body.language] || body.language} · ${body.cues.length} 条字幕`;
-        clearResult();
+        importStatus.textContent = `已导入原有字幕 · ${body.platform === "ted" ? "TED" : "B 站"} · ${labels[body.language] || body.language} · ${body.cues.length} 条字幕`;
       } catch (error) {
         importStatus.textContent = `${error.message}${importedVideo ? " 已保留上一次读取的字幕。" : ""}`;
         importStatus.classList.add("error");
@@ -764,6 +980,10 @@
         details.append(summary);
         const list = document.createElement("ul");
         list.className = "trace-list";
+        if (trace.workflow_steps?.length) {
+          const steps = {retrieve: "检索", judge: "判断证据", rewrite: "改写补检", answer: "作答", refuse: "拒答"};
+          addText(list, "li", "", trace.workflow_steps.map(step => steps[step]).join(" → "));
+        }
         const labels = {
           completed: "完成",
           invalid_arguments: "参数无效",
@@ -776,7 +996,9 @@
             ? `命中 ${call.result_segment_ids.join("、")}`
             : "未命中字幕";
           const tool = call.tool === "search_subtitles" ? "字幕检索" : "工具调用";
-          addText(list, "li", "", `${tool}：${query ? `查询「${query}」；` : ""}${labels[call.status] || "已记录"}；${ids}`);
+          const methods = { lexical: "词法", hybrid: "混合", lexical_fallback: "回退到词法", selected: "仅选中片段" };
+          const method = methods[call.retrieval];
+          addText(list, "li", "", `${tool}：${query ? `查询「${query}」；` : ""}${labels[call.status] || "已记录"}；${ids}${method ? `（${method}）` : ""}`);
         });
         const reasons = {
           answered: "完成回答",

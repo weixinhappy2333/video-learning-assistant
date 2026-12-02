@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from config import ProviderId
 
 MAX_SEGMENTS = 1200
+RetrievalMethod = Literal["lexical", "hybrid", "lexical_fallback", "selected"]
 
 
 class ModelSelection(BaseModel):
@@ -41,12 +42,23 @@ class CaptionCue(Segment):
 
 
 class VideoImportResponse(BaseModel):
-    platform: Literal["ted", "bilibili"]
+    platform: Literal["ted", "bilibili", "recording", "media"]
+    transcript_source: Literal["subtitles", "asr"] = "subtitles"
     title: str
     source_url: str
     language: str
     segments: list[Segment]
     cues: list[CaptionCue]
+
+
+class RecordingJob(BaseModel):
+    id: str
+    status: Literal["queued", "processing", "succeeded", "failed"]
+    attempts: int
+    reused: bool = False
+    input_type: Literal["upload", "link"] = "upload"
+    error: str | None = None
+    result: VideoImportResponse | None = None
 
 
 class AnalyzeRequest(BaseModel):
@@ -82,6 +94,7 @@ class ToolCallTrace(BaseModel):
     arguments: dict[str, Any]
     status: Literal["completed", "invalid_arguments", "unsupported_tool", "budget_exceeded"]
     result_segment_ids: list[str] = Field(default_factory=list)
+    retrieval: RetrievalMethod | None = None
 
 
 class AgentTrace(BaseModel):
@@ -89,6 +102,7 @@ class AgentTrace(BaseModel):
     tool_call_count: int
     tool_call_attempt_count: int
     tool_calls: list[ToolCallTrace]
+    workflow_steps: list[Literal["retrieve", "judge", "rewrite", "answer", "refuse"]] = Field(default_factory=list)
     stop_reason: Literal[
         "answered",
         "no_evidence",

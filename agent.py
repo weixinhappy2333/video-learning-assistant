@@ -5,12 +5,13 @@ from typing import Any
 
 from config import Settings
 from llm_client import OpenAICompatibleClient
-from models import AnalyzeRequest, AnalyzeResponse, AgentTrace, EvidenceItem, Segment, ToolCallTrace
+from models import AnalyzeRequest, AnalyzeResponse, AgentTrace, EvidenceItem, RetrievalMethod, Segment, ToolCallTrace
+from semantic_retrieval import HybridRetriever
 
 
 NO_EVIDENCE_ANSWER = "字幕中没有找到足以回答这个问题的证据。"
 INVALID_ANSWER = "模型回答或引用无法通过校验，因此未采纳该回答。"
-OFFLINE_NOTICE = "离线演示：仅按关键词检索并摘录字幕，没有调用大模型。"
+OFFLINE_NOTICE = "离线演示：检索并摘录字幕，本次未调用生成模型。"
 MODEL_NOTICE = (
     "模型基于检索字幕生成；程序校验了引用片段和原文位置，但不能自动证明回答中的每项语义推断都正确。"
 )
@@ -103,24 +104,34 @@ def _evidence(segment: Segment, quote: str | None = None) -> EvidenceItem:
     )
 
 
-def _lookup(request: AnalyzeRequest, query: str, top_k: int) -> list[Segment]:
-    if request.focus_segment_id is None:
-        return search_subtitles(query, request.segments, top_k)
-    selected = next(segment for segment in request.segments if segment.id == request.focus_segment_id)
-    if top_k == 1:
-        return [selected]
-    other_segments = [segment for segment in request.segments if segment.id != selected.id]
-    return [selected, *search_subtitles(query, other_segments, top_k - 1)]
+def _lookup(
+    request: AnalyzeRequest, query: str, top_k: int, hybrid: HybridRetriever | None,
+) -> tuple[list[Segment], RetrievalMethod]:
+    selected = []
+    eligible = request.segments
+    if request.focus_segment_id is not None:
+        selected = [segment for segment in eligible if segment.id == request.focus_segment_id]
+        eligible = [segment for segment in eligible if segment.id != request.focus_segment_id]
+        top_k -= 1
+        if not top_k or not eligible:
+            return selected, "selected"
+
+    if hybrid is not None and len(query.strip()) > 1:
+        matches = hybrid.search(query, eligible, top_k)
+        return selected + matches, hybrid.strategy
+    return selected + search_subtitles(query, eligible, top_k), "lexical"
 
 
 def _offline_agent(request: AnalyzeRequest, settings: Settings) -> AnalyzeResponse:
-    matches = _lookup(request, request.question, request.top_k)
+    hybrid = HybridRetriever(request.segments, search_subtitles) if settings.subtitle_retrieval == "hybrid" else None
+    matches, retrieval = _lookup(request, request.question, request.top_k, hybrid)
     calls = [ToolCallTrace(
         index=1,
         tool="search_subtitles",
         arguments={"query": request.question, "top_k": request.top_k},
         status="completed",
         result_segment_ids=[segment.id for segment in matches],
+        retrieval=retrieval,
     )]
     if not matches:
         return AnalyzeResponse(
@@ -274,6 +285,7 @@ def _openai_agent(
     calls: list[ToolCallTrace] = []
     candidates: dict[str, Segment] = {}
     consumed = 0
+    hybrid = HybridRetriever(request.segments, search_subtitles) if settings.subtitle_retrieval == "hybrid" else None
 
     for _ in range(settings.agent_max_tool_calls + 2):
         tool_choice = "auto" if consumed < settings.agent_max_tool_calls else "none"
@@ -334,7 +346,8 @@ def _openai_agent(
                     top_k = arguments.get("top_k", request.top_k)
                     if isinstance(top_k, bool) or not isinstance(top_k, int) or not 1 <= top_k <= 5:
                         raise ValueError("top_k 必须是 1 到 5 的整数")
-                    matches = _lookup(request, query, min(top_k, request.top_k))
+                    limit = min(top_k, request.top_k)
+                    matches, retrieval = _lookup(request, query.strip(), limit, hybrid)
                     for segment in matches:
                         candidates[segment.id] = segment
                     result = {"segments": [segment.model_dump(mode="json") for segment in matches]}
@@ -344,6 +357,7 @@ def _openai_agent(
                         arguments={"query": query.strip(), "top_k": min(top_k, request.top_k)},
                         status="completed",
                         result_segment_ids=[segment.id for segment in matches],
+                        retrieval=retrieval,
                     ))
                 except LookupError as exc:
                     result = {"error": str(exc)}
@@ -374,4 +388,8 @@ def run_agent(request: AnalyzeRequest, settings: Settings, client=None) -> Analy
     if settings.mode == "offline":
         return _offline_agent(request, settings)
     model_client = client or OpenAICompatibleClient(settings)
+    if settings.qa_workflow == "graph":
+        from qa_graph import run_graph
+
+        return run_graph(request, settings, model_client)
     return _openai_agent(request, settings, model_client)

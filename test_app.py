@@ -134,7 +134,7 @@ class APIContractTests(unittest.TestCase):
         self.assertEqual(response.headers["location"], "/docs")
 
     def test_video_import_rejects_unsupported_links(self):
-        response = self.request("POST", "/videos/import", json={"url": "https://example.org/video"})
+        response = self.request("POST", "/videos/import", json={"url": "file:///video.mp4"})
         self.assertEqual(response.status_code, 422)
         self.assertIn("视频", response.json()["detail"])
 

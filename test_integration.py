@@ -13,11 +13,12 @@ import httpx
 
 import app as api
 from config import Provider, load_settings
+from semantic_retrieval import HybridRetriever
 from test_agent import REQUEST, SEGMENT, final_message, tool_call
 
 
 @contextmanager
-def provider_stub(messages, status=200):
+def provider_stub(messages, status=200, retrieval="lexical"):
     requests = []
     scripted = list(messages)
 
@@ -45,7 +46,9 @@ def provider_stub(messages, status=200):
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         thread.start()
         provider = Provider("Local stub", f"http://127.0.0.1:{server.server_port}/v1", "scripted-stub")
-        settings = load_settings({"LLM_TIMEOUT_SECONDS": "3", "AGENT_MAX_TOOL_CALLS": "1"})
+        settings = load_settings({
+            "LLM_TIMEOUT_SECONDS": "3", "AGENT_MAX_TOOL_CALLS": "1", "SUBTITLE_RETRIEVAL": retrieval,
+        })
         try:
             environment = {key: value for key, value in os.environ.items() if key.lower() not in {
                 "http_proxy", "https_proxy", "all_proxy", "no_proxy",
@@ -108,6 +111,24 @@ class ModelHTTPIntegrationTests(unittest.TestCase):
         self.assertTrue(body["abstained"])
         self.assertEqual(body["trace"]["stop_reason"], "invalid_citation")
         self.assertNotIn("不存在的引文", body["answer"])
+
+    def test_hybrid_candidate_is_sent_to_model_and_citation_is_checked_against_original(self):
+        query = "把库放在互不干扰的地方"
+        segment = REQUEST.segments[0]
+        quote = "可以隔离不同项目使用的 Python 依赖"
+        for candidate_quote, reason in ((quote, "answered"), ("让所有项目共享依赖", "invalid_citation")):
+            scripted = [{"tool_calls": [tool_call(query=query)]}, final_message(quote=candidate_quote)]
+            with self.subTest(reason=reason), provider_stub(scripted, retrieval="hybrid") as requests:
+                with patch.object(HybridRetriever, "_dense", return_value=[segment]):
+                    body = self.post().json()
+                messages = requests[1]["body"]["messages"]
+                self.assertEqual(json.loads(messages[-1]["content"])["segments"], [segment.model_dump()])
+                self.assertEqual(body["trace"]["tool_calls"][0]["retrieval"], "hybrid")
+                self.assertEqual(body["trace"]["stop_reason"], reason)
+                self.assertEqual(body["abstained"], reason != "answered")
+                if not body["abstained"]:
+                    self.assertEqual(body["evidence"][0]["quote"], quote)
+                    self.assertEqual(body["evidence"][0]["start_seconds"], segment.start_seconds)
 
     def test_empty_search_cannot_be_overridden_by_a_scripted_answer(self):
         with provider_stub([{"tool_calls": [tool_call(query="火星地表温度")]}, final_message()]):

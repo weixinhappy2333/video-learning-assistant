@@ -31,6 +31,12 @@ class VideoImportError(Exception):
         self.status = status
 
 
+class NoReadableSubtitles(VideoImportError):
+    def __init__(self, message: str, source_url: str, *, status: int = 404):
+        super().__init__(status, message)
+        self.source_url = source_url
+
+
 class TedPageData(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -112,19 +118,27 @@ def _clean_cues(rows, *, start_key: str, text_key: str, scale: int):
     return sorted(cues, key=lambda cue: cue[0])
 
 
+def _ted_page(client: httpx.Client, slug: str, language: str | None = None) -> dict:
+    parser = TedPageData()
+    data = _download(client, f"{TED_HOME}/talks/{slug}", step="读取 TED 视频页面",
+                     params={"language": language} if language else None)
+    parser.feed(data.decode("utf-8"))
+    return json.loads("".join(parser.document))["props"]["pageProps"]
+
+
 def _ted(client: httpx.Client, slug: str, language: str) -> VideoImportResponse:
     url = f"{TED_HOME}/talks/{slug}"
-    languages = ("zh-cn", "en") if language == "auto" else (language,)
+    languages = ["zh-cn", "en"] if language == "auto" else [language]
     for requested in languages:
-        parser = TedPageData()
-        page_bytes = _download(client, url, step="读取 TED 文字稿", params={"language": requested})
-        parser.feed(page_bytes.decode("utf-8"))
-        page = json.loads("".join(parser.document))["props"]["pageProps"]
+        page = _ted_page(client, slug, requested)
+        video = page["videoData"]
+        original = video.get("internalLanguageCode") or ""
+        if language == "auto" and re.fullmatch(r"[a-z]{2,3}(?:-[a-z]{2,8})?", original) and original not in languages:
+            languages.append(original)
         translation = (page.get("transcriptData") or {}).get("translation") or {}
         actual = (translation.get("language") or {}).get("internalLanguageCode")
         if actual != requested or not translation.get("paragraphs"):
             continue
-        video = page["videoData"]
         rows = [cue for paragraph in translation["paragraphs"] for cue in paragraph["cues"]]
         transcript = _clean_cues(rows, start_key="time", text_key="text", scale=1000)
         if not transcript:
@@ -138,7 +152,7 @@ def _ted(client: httpx.Client, slug: str, language: str) -> VideoImportResponse:
             platform="ted", title=video["title"], source_url=f"{url}?language={actual}",
             language=actual, **_caption_data(cues),
         )
-    raise VideoImportError(404, NO_TRACK)
+    raise NoReadableSubtitles(NO_TRACK, url)
 
 
 def bilibili_client() -> httpx.Client:
@@ -165,12 +179,19 @@ def _bili_track_url(value: str) -> str:
     return uri._replace(scheme="https", fragment="").geturl()
 
 
-def _bilibili(client: httpx.Client, video_id: str, part: int, language: str, session: str | None) -> VideoImportResponse:
+def _bili_part(client, video_id, part, session):
     ids = {"bvid": video_id} if video_id.startswith("BV") else {"aid": int(video_id[2:])}
     video = _bili_data(client, "/x/web-interface/view", step="读取 B 站视频信息", session=session, **ids)
     selected = next((page for page in video["pages"] if page["page"] == part), None)
     if selected is None:
         raise VideoImportError(404, "这个 B 站视频没有所选分 P。")
+    return video, selected, ids
+
+
+def _bilibili(client: httpx.Client, video_id: str, part: int, language: str, session: str | None) -> VideoImportResponse:
+    video, selected, ids = _bili_part(client, video_id, part, session)
+    query = f"?{urlencode({'p': part})}" if part != 1 else ""
+    source_url = f"{BILI_HOME}/video/{video_id}{query}"
     player = _bili_data(client, "/x/player/wbi/v2", step="读取 B 站字幕列表",
                         session=session, cid=selected["cid"], **ids)
     tracks = (player.get("subtitle") or {}).get("subtitles") or []
@@ -178,6 +199,8 @@ def _bilibili(client: httpx.Client, video_id: str, part: int, language: str, ses
         tracks = tracks + ((video.get("subtitle") or {}).get("list") or [])
     tracks = [(str(track.get("lan") or "").lower(), track.get("subtitle_url")) for track in tracks]
     languages = ("zh-cn", "en") if language == "auto" else (language,)
+    if language == "auto":
+        languages += tuple(dict.fromkeys(code.removeprefix("ai-") for code, _ in tracks if code))
     listed = False
     for requested in languages:
         codes = {requested, f"ai-{requested}"}
@@ -193,12 +216,14 @@ def _bilibili(client: httpx.Client, video_id: str, part: int, language: str, ses
         if session and player.get("login_mid") in (0, "0"):
             raise VideoImportError(401, "本工作台的 B 站登录已失效，请重新扫码。")
         if not session and player.get("need_login_subtitle"):
-            raise VideoImportError(401, BILI_LOGIN_REQUIRED)
+            if listed:
+                raise VideoImportError(401, BILI_LOGIN_REQUIRED)
+            raise NoReadableSubtitles(BILI_LOGIN_REQUIRED, source_url, status=401)
         if listed:
             raise VideoImportError(502, "B 站列出了所选语言的字幕，但未提供可下载的字幕文件。")
         if tracks:
-            raise VideoImportError(404, "当前分 P 没有所选语言的字幕，请切换字幕语言。")
-        raise VideoImportError(404, "B 站未为当前分 P 返回字幕。")
+            raise NoReadableSubtitles("当前分 P 没有所选语言的字幕。", source_url)
+        raise NoReadableSubtitles("B 站未为当前分 P 返回字幕。", source_url)
 
     body = json.loads(_download(client, _bili_track_url(track_url), step="下载 B 站字幕文件"))
     rows = _clean_cues(body["body"], start_key="from", text_key="content", scale=1)
@@ -209,9 +234,10 @@ def _bilibili(client: httpx.Client, video_id: str, part: int, language: str, ses
             raise ValueError("Invalid caption end time")
         cues.append((start, end, text))
     title = video["title"] if len(video["pages"]) == 1 else f'{video["title"]} · {selected["part"]}'
-    query = f"?{urlencode({'p': part})}" if part != 1 else ""
+    if not cues:
+        raise NoReadableSubtitles("B 站返回的字幕文件没有可用内容。", source_url)
     return VideoImportResponse(
-        platform="bilibili", title=title, source_url=f"{BILI_HOME}/video/{video_id}{query}",
+        platform="bilibili", title=title, source_url=source_url,
         language=track_language, **_caption_data(cues),
     )
 
@@ -245,7 +271,7 @@ def import_video(url: str, language: str, bili_session: str | None = None) -> Vi
     ted = re.fullmatch(r"/talks/([a-z0-9_]+)/?", uri.path) if host in ("ted.com", "www.ted.com") else None
     bili = host == "b23.tv" or (host in BILI_HOSTS and BILI_PATH.fullmatch(uri.path))
     if not ted and not bili:
-        raise VideoImportError(422, "请输入 TED 演讲页或 B 站视频链接。")
+        raise VideoImportError(422, "该页面类型不受支持，请使用 TED 演讲页或 B 站普通视频页。")
     try:
         if ted:
             with httpx.Client(timeout=DOWNLOAD_TIMEOUT) as client:

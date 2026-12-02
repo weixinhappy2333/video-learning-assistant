@@ -1,0 +1,35 @@
+[
+  {
+    "id": "sleep",
+    "url": "https://www.ted.com/talks/shai_marcu_the_benefits_of_a_good_night_s_sleep",
+    "cases": [
+      {"id":"S1","group":"原词","question":"遗忘曲线描述了什么？","targets":[["segment-7",98.024,115.299]]},
+      {"id":"S2","group":"改写","question":"刚学过的东西，脑子怎么把它保存得更久？","targets":[["segment-7",98.024,115.299],["segment-8",115.299,131.368]]},
+      {"id":"S3","group":"改写","question":"练熟的手指动作，在哪种做梦较多的阶段有助于记牢？","targets":[["segment-18",272.794,290.305]]},
+      {"id":"S4","group":"无答案","question":"成年人每天至少需要睡几个小时？","targets":[]},
+      {"id":"S5","group":"无答案","question":"地球有多少颗天然卫星？","targets":[]}
+    ]
+  },
+  {
+    "id": "sitting",
+    "url": "https://www.ted.com/talks/murat_dalkilinc_why_sitting_is_bad_for_you",
+    "cases": [
+      {"id":"T1","group":"原词","question":"长时间坐着对脂蛋白脂肪酶有何影响？","targets":[["segment-11",170.24,187.362]]},
+      {"id":"T2","group":"改写","question":"窝在椅子里，吸气时里面为什么撑不开？","targets":[["segment-8",120.916,137.234]]},
+      {"id":"T3","group":"改写","question":"办公时可以设置什么提醒，防止自己一直待在椅子上？","targets":[["segment-17",270.396,287.821]]},
+      {"id":"T4","group":"无答案","question":"坐着办公时桌面的标准高度是多少厘米？","targets":[]},
+      {"id":"T5","group":"无答案","question":"怎么用 Python 读取 CSV 文件？","targets":[]}
+    ]
+  },
+  {
+    "id": "pain",
+    "url": "https://www.ted.com/talks/karen_d_davis_how_does_your_brain_respond_to_pain",
+    "cases": [
+      {"id":"P1","group":"原词","question":"伤害感受器把信号传到哪里？","targets":[["segment-5",76.279,94.196]]},
+      {"id":"P2","group":"改写","question":"不吃药，自己有什么办法让不舒服的感觉减轻一点？","targets":[["segment-14",225.788,241.779]]},
+      {"id":"P3","group":"改写","question":"给病人做脑部扫描，是为了画出什么？","targets":[["segment-16",256.777,273.695]]},
+      {"id":"P4","group":"无答案","question":"布洛芬一天最多能吃几毫克？","targets":[]},
+      {"id":"P5","group":"无答案","question":"月球绕地球一周需要多少天？","targets":[]}
+    ]
+  }
+]

@@ -1,7 +1,7 @@
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1
-certifi==2026.7.22
+certifi==2026.11.20
 click==8.5.0
 fastapi==0.143.0
 h11==0.16.0
@@ -12,6 +12,7 @@ opentelemetry-api==1.45.1
 pydantic==2.14.0
 pydantic_core==2.50.0
 python-dotenv==1.2.4
+python-multipart==0.0.32
 segno==1.6.6
 socksio==1.0.0
 starlette==1.7.0

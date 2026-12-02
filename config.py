@@ -35,6 +35,8 @@ class Settings:
     llm_model: str
     llm_timeout_seconds: float
     agent_max_tool_calls: int
+    subtitle_retrieval: Literal["lexical", "hybrid"] = "lexical"
+    qa_workflow: Literal["tool", "graph"] = "tool"
 
     @property
     def llm_configured(self) -> bool:
@@ -57,6 +59,13 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
     if not 1 <= max_tool_calls <= 8:
         raise SettingsError("AGENT_MAX_TOOL_CALLS must be between 1 and 8")
 
+    retrieval = values.get("SUBTITLE_RETRIEVAL", "lexical")
+    if retrieval not in ("lexical", "hybrid"):
+        raise SettingsError("SUBTITLE_RETRIEVAL must be lexical or hybrid")
+    workflow = values.get("QA_WORKFLOW", "tool")
+    if workflow not in ("tool", "graph"):
+        raise SettingsError("QA_WORKFLOW must be tool or graph")
+
     return Settings(
         mode="offline",
         llm_base_url="",
@@ -64,4 +73,6 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         llm_model="",
         llm_timeout_seconds=timeout,
         agent_max_tool_calls=max_tool_calls,
+        subtitle_retrieval=retrieval,
+        qa_workflow=workflow,
     )

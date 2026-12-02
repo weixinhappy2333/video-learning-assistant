@@ -1,5 +1,6 @@
 fastapi==0.143.0
 httpx[socks]==0.28.1
 python-dotenv==1.2.4
+python-multipart==0.0.32
 segno==1.6.6
 uvicorn==0.54.0

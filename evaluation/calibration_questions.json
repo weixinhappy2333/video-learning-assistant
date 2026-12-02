@@ -1,0 +1,23 @@
+[
+  {
+    "id": "logic",
+    "url": "https://www.ted.com/talks/alex_gendler_can_you_solve_the_famously_difficult_green_eyed_logic_puzzle",
+    "cases": [
+      {"id":"C1","group":"改写","question":"为什么当着所有人的面讲一句人人都知道的话，依然有效？","targets":[["segment-14",208.883,226.68]]},
+      {"id":"C2","group":"改写","question":"给出什么数字能让他们提前将近三个月获释？","targets":[["segment-16",244.316,261.491]]},
+      {"id":"C3","group":"无答案","question":"这个岛的经纬度是多少？","targets":[]},
+      {"id":"C4","group":"无答案","question":"如果其中一半人戴了彩色隐形眼镜会怎样？","targets":[]}
+    ]
+  },
+  {
+    "id": "speaking",
+    "url": "https://www.ted.com/talks/julian_treasure_how_to_speak_so_that_people_want_to_listen",
+    "cases": [
+      {"id":"C5","group":"改写","question":"讲话要强调时，可以怎样改变说话的快慢？","targets":[["segment-23",365.82,382.555]]},
+      {"id":"C6","group":"改写","question":"演讲时怕冷场，需要一直发出声音填空吗？","targets":[["segment-24",382.555,400.287]]},
+      {"id":"C7","group":"改写","question":"怎样借助练习使嗓音听起来更好听？","targets":[["segment-20",314.635,331.403]]},
+      {"id":"C8","group":"无答案","question":"为削弱听力损失应该用多少分贝的耳塞？","targets":[]},
+      {"id":"C9","group":"无答案","question":"校准麦克风应该用什么软件？","targets":[]}
+    ]
+  }
+]
