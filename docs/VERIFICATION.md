@@ -1,8 +1,8 @@
-# 字幕证据助手验收记录
+# Vedio AI 验收记录
 
 ## Windows 一键配置和启动
 
-2026-12-01 在 Windows、Python 3.12 x64 和 Edge 上验收。验收副本起初没有 `.venv`、`.env`、SQLite 数据或项目模型缓存。首次通过 Windows 文件关联执行 `启动视频学习助手.cmd`，与资源管理器双击调用同一入口。
+2026-12-01 在 Windows、Python 3.12 x64 和 Edge 上验收。验收副本起初没有 `.venv`、`.env`、SQLite 数据或项目模型缓存。首次通过 Windows 文件关联执行双击入口（现名 `启动 Vedio AI.cmd`），与资源管理器双击调用同一入口。
 
 | 验收 | 实际结果 |
 | --- | --- |

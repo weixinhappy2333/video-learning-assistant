@@ -184,7 +184,7 @@ class APIContractTests(unittest.TestCase):
     def test_docs_page_is_concise_chinese_and_contains_the_sample(self):
         response = self.request("GET", "/docs")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("<title>视频学习助手</title>", response.text)
+        self.assertIn("<title>Vedio AI</title>", response.text)
         self.assertIn("时间戳结果", response.text)
         self.assertIn("恢复样例", response.text)
         self.assertIn("字幕搜索 · 无需模型", response.text)

@@ -51,7 +51,7 @@ async def lifespan(application):
 
 
 app = FastAPI(
-    title="字幕证据助手",
+    title="Vedio AI",
     description="检索时间戳字幕并返回引用证据。",
     version="1.8.0",
     docs_url=None,
